@@ -1,5 +1,22 @@
 # Muutoshistoria
 
+## 2026-12-11 – Voitto (v5.03)
+
+### Lisätty
+- **Voittoruutu:** kun kolmas avain kerätään (Dig Game → Dig Däsh → Blue Mäx),
+  ruutuun tulee iso kultainen **VOITTO!**-ikkuna + fanfaari. Ruutu on
+  iframe-tason yllä, koska avain nousee aina alapelistä. Sulkeutuu
+  napautuksella / klikkauksella / millä tahansa näppäimellä.
+- **Ikuiset 10 🍔:** voiton jälkeen nälkä ei enää kulu eikä osuma (auto,
+  sähkökaappi, kukkaruukku, oviukko/rosvo) vie burgeria; HUD näyttää
+  `🏆 VOITTO!`. Sama lopetus kuin AI CHAOS STREET -pelissä (v11.73).
+
+### Muutettu
+- `gameState.js`: uusi tallennettu kenttä `victory` (F5 säilyttää voiton;
+  ✕-reset ja kuolema nollaavat sen kuten muun edistyksen).
+- Salainen lamppucheat (5 potkua viimeiseen lamppuun) antaa kaikki avaimet
+  → antaa nyt myös voiton (testikäyttöön).
+
 ## 2026-09-10 – Pääportaalin rakennus, versio 0.1.0
 
 ### Luotu

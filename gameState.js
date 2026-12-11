@@ -22,6 +22,9 @@ const GameState = (() => {
         digKeyCollected: false,
         boulderKeyCollected: false,
         bmKeyCollected: false,
+        // Peli läpi: kolmas avain nostettu → ikuiset 10 🍔
+        // (nälkä seisoo eikä osuma vie burgeria). ✕-reset ja kuolema nollaavat.
+        victory: false,
         // Päivä/yö-tila (v4.33). Kadun makuuhuoneen Nuku-valinta vaihtaa tämän.
         //   null  = ei vielä ratkaistu → 3 avainta nostaa päivän kerran (v4.32-käytös)
         //   true  = päivä

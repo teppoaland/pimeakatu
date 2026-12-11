@@ -40,13 +40,29 @@
         <div id="notification"></div>
 
         <!-- Versionumero -->
-        <div id="version-tag">v5.02</div>
+        <div id="version-tag">v5.03</div>
     </div>
 
     <!-- ═══ PELI-IFRAME (alapelit) ═══════════════════════ -->
     <div id="game-iframe-overlay">
         <button id="iframe-close-btn" title="Takaisin kadulle">✕</button>
         <iframe src="" allow="autoplay"></iframe>
+    </div>
+
+    <!-- ═══ VOITTO (v5.03) ═══════════════════════════════════════
+         Iso voittoruutu, kun kolmas avain on kerätty (peli läpi).
+         Sijaitsee iframe-tason YLLÄ (z-index 9950), koska avain nousee
+         aina alapelistä. Sulkeutuu napautuksella / klikkauksella /
+         millä tahansa näppäimellä (street.js setupVictoryOverlay).
+         Tekstiä voi vapaasti muuttaa – street.js vain näyttää ja
+         piilottaa elementin. -->
+    <div id="victory-overlay" class="hidden">
+        <div id="victory-panel">
+            <div class="victory-title">VOITTO!</div>
+            <div class="victory-sub">KAIKKI KOLME AVAINTA LÖYTYI</div>
+            <div class="victory-burgers">🍔 × 10 IKUISESTI</div>
+            <div class="victory-hint">NAPAUTA TAI PAINA MITÄ TAHANSA JATKAAKSESI</div>
+        </div>
     </div>
 
     <!-- ═══ SKRIPTIT ═════════════════════════════════════ -->

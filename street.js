@@ -157,6 +157,13 @@ const Street = (() => {
     let digKeyCollected = false;
     let boulderKeyCollected = false;
     let bmKeyCollected = false;
+    /* Voitto (v5.03): kolmas avain nostaa pelin läpi → iso voittoruutu ja
+       ikuiset 10 🍔 (nälkä seisoo eikä osuma vie burgeria). Tila tallennetaan
+       (state.victory), joten F5 säilyttää voiton; ✕-reset ja kuolema
+       nollaavat sen kuten muunkin edistyksen. Sama lopetus kuin
+       AI CHAOS STREET -pelissä (v11.73). */
+    let victoryEver = false;
+    const VICTORY_BURGERS = 10;
     // Sama ehto kuin palkintohuoneessa (handleAction) ja HUD:issa – yksi lähde.
     function allKeysCollected() {
         return digKeyCollected && boulderKeyCollected && bmKeyCollected;
@@ -176,12 +183,13 @@ const Street = (() => {
     const SLEEP_DARK_FRAMES = 45;   // ~0,75 s: ruutu ehtii mustaksi ennen Zzziä
     const SLEEP_ZZZ_FRAMES  = 280;  // ~3 s: itse Zzz-efekti mustalla taustalla
     const SLEEP_FADE_FRAMES = SLEEP_DARK_FRAMES + SLEEP_ZZZ_FRAMES;  // ~3,75 s yhteensä
-    /* ── Nälkä on jäissä vain nukkuessa (v4.41, käyttäjän linjaus) ──
+    /* ── Nälkä on jäissä nukkuessa (v4.41, käyttäjän linjaus) ja voiton jälkeen ──
        Makuuhuone ja nukkumisen Zzz-pimennys pysäyttävät nälkäajastimen,
        joten pelaaja ei voi kuolla nukkuessaan. Kaikkialla muualla (katu,
        BAR, jukebox, iframe-pelit) kulutus jatkuu kuten kadulla (v4.49) –
-       pelaaja huolehtii itse, ettei pelaa tai käy "ostoksilla" nälissään. */
-    function hungerOnHold() { return sleepRoom || sleepPhase > 0; }
+       pelaaja huolehtii itse, ettei pelaa tai käy "ostoksilla" nälissään.
+       Peli läpi (victoryEver) = ikuiset 10 🍔 → nälkä seisoo lopullisesti. */
+    function hungerOnHold() { return sleepRoom || sleepPhase > 0 || victoryEver; }
     /* Tila, jossa kuolema ei näkyisi: huone peittää kadun tai alapeli on
        auki. Sinne ei jätetä pelaajaa kuolemaan – huone/alapeli suljetaan
        ensin (leaveHiddenStateForDeath), jotta kuolinsekvenssi näkyy kadulla.
@@ -1019,6 +1027,9 @@ const Street = (() => {
         player.knockdownTimer = AVENGER_STUN;
         player.kicking = false;
         player.kickFrame = 0;
+        /* Voitto (v5.03): ikuiset 10 🍔 → osuma ei enää vie burgeria
+           eikä nälkäkuolemaa voi tulla. */
+        if (victoryEver) { updateHUD(); return; }
         hamburgerCount--;
         state.inventory.hamburgerCount = hamburgerCount;
         GameState.save(state);
@@ -1290,6 +1301,30 @@ const Street = (() => {
         } catch(e) {}
     }
 
+    /* ── Voittofanfaari (peli läpi, v5.03) ──
+       Nouseva duuriarpeggio (C5–E5–G5–C6) ja lämmin loppusointu.
+       Sama tyyli kuin muut kadun SFX:it (Web Audio, ei tiedostoja). */
+    function playVictory() {
+        try {
+            initAudio();
+            if (!audioCtx || audioCtx.state !== 'running') return;
+            const now = audioCtx.currentTime;
+            function tone(freq, dur, vol, delay, type) {
+                const t0 = now + delay;
+                const osc = audioCtx.createOscillator();
+                osc.type = type || 'sine';
+                osc.frequency.setValueAtTime(freq, t0);
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(vol, t0);
+                gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+                osc.connect(gain).connect(audioCtx.destination);
+                osc.start(t0); osc.stop(t0 + dur);
+            }
+            [523.25, 659.25, 783.99, 1046.50].forEach(function (f, i) { tone(f, 0.18, 0.10, i * 0.13, 'square'); });
+            [523.25, 659.25, 783.99].forEach(function (f) { tone(f, 0.55, 0.07, 0.55, 'sine'); });
+        } catch (e) {}
+    }
+
     /* ── Katuvalon syttyminen (yön lamppushow, v4.42) ──
        Pehmeä naksahdus: lyhyt korkea kohinapiikki + lämmin humahdus.
        Sama tyyli kuin muilla kadun SFX:illä (Web Audio, ei tiedostoja). */
@@ -1478,6 +1513,18 @@ const Street = (() => {
         digKeyCollected = state.digKeyCollected || false;
         boulderKeyCollected = state.boulderKeyCollected || false;
         bmKeyCollected = state.bmKeyCollected || false;
+        /* Voitto on pysyvä tila (v5.03): ikuiset 10 🍔. Tallennus voi olla
+           vanha (esim. 🍔 ehti kulua ennen voittoa), joten saldo nostetaan
+           kattoon; mitään ei arvota (maailma pysyy identtisenä). */
+        victoryEver = state.victory === true;
+        if (victoryEver && hamburgerCount < VICTORY_BURGERS) {
+            hamburgerCount = VICTORY_BURGERS;
+            state.inventory.hamburgerCount = hamburgerCount;
+            GameState.save(state);
+        }
+        /* Vanha tallennus (ennen v5.03): kaikki 3 avainta jo kerätty, mutta
+           voitto tuli peliin vasta nyt → annetaan palkinto heti. */
+        if (!victoryEver && allKeysCollected()) grantVictory();
         /* Päivä/yö on tallennettu tila (state.isDay, v4.33):
              null  = ei vielä ratkaistu → 3 avainta nostaa päivän kerran
              true  = päivä, false = yö (makuuhuoneen Nuku-valinta)
@@ -1522,6 +1569,7 @@ const Street = (() => {
         initForeground();
         rollManholeState();   // avoin kaivo: 1/6 (tai ?hole=0/1/2) – v4.51
         setupInput();
+        setupVictoryOverlay();   // voittoruutu sulkeutuu napautuksella/näppäimellä
         resize();
         lastTime = performance.now();
         loop(lastTime);
@@ -1747,12 +1795,14 @@ const Street = (() => {
                     spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#ffaa44', 15);
                     playKnock();   // "Smack"-tömähdys
                     vehicleShakeTimer = 90;  // ~1.5s tärinä
-                    hamburgerCount--;
-                    state.inventory.hamburgerCount = hamburgerCount;
-                    GameState.save(state);
-                    updateHUD();
+                    if (!victoryEver) {   // voitto: ikuiset 10 🍔 → ei menetystä
+                        hamburgerCount--;
+                        state.inventory.hamburgerCount = hamburgerCount;
+                        GameState.save(state);
+                        updateHUD();
+                        if (hamburgerCount <= 0) { killPlayer(); }
+                    }
                     playerHit = true;
-                    if (hamburgerCount <= 0) { killPlayer(); }
                     break;
                 }
             }
@@ -2357,12 +2407,14 @@ const Street = (() => {
                 player.x = Math.max(0, Math.min(WORLD_W - player.w, player.x + pushDir * 30));
                 spawnParticles(ccx, cab.y + cab.h / 2, '#ffe066', 16);
                 playZap();
-                hamburgerCount--;
-                state.inventory.hamburgerCount = hamburgerCount;
-                GameState.save(state);
-                updateHUD();
-                if (hamburgerCount <= 0) {
-                    killPlayer();
+                if (!victoryEver) {   // voitto: ikuiset 10 🍔 → ei menetystä
+                    hamburgerCount--;
+                    state.inventory.hamburgerCount = hamburgerCount;
+                    GameState.save(state);
+                    updateHUD();
+                    if (hamburgerCount <= 0) {
+                        killPlayer();
+                    }
                 }
             }
         }
@@ -2422,11 +2474,13 @@ const Street = (() => {
             if (Math.sqrt((fpx-ppx)*(fpx-ppx)+(fpy-ppy)*(fpy-ppy)) < 20) {
                 if (!player.knockedDown) {
                     player.knockedDown = true; player.knockdownTimer = 600; player.kicking = false; player.kickFrame = 0;
-                    hamburgerCount--;
-                    state.inventory.hamburgerCount = hamburgerCount;
-                    GameState.save(state);
-                    updateHUD();
-                    if (hamburgerCount <= 0) { killPlayer(); }
+                    if (!victoryEver) {   // voitto: ikuiset 10 🍔 → ei menetystä
+                        hamburgerCount--;
+                        state.inventory.hamburgerCount = hamburgerCount;
+                        GameState.save(state);
+                        updateHUD();
+                        if (hamburgerCount <= 0) { killPlayer(); }
+                    }
                 }
                 spawnParticles(ppx, ppy, '#ff6644', 15); flowerPot = null;
             } else if (flowerPot.y > GROUND_Y + 20 || flowerPot.x < -30 || flowerPot.x > WORLD_W + 30) {
@@ -2688,7 +2742,13 @@ const Street = (() => {
                     b.fadeTimer -= dt;
                     b.x += (b.targetX - b.x) * 0.02 * dt;
                     b.y += (b.targetY - b.y) * 0.02 * dt;
-                    if (b.fadeTimer <= 0) { birds.splice(i, 1); }
+                    if (b.fadeTimer <= 0) {
+                        birds.splice(i, 1);
+                        // Kun viimeinenkin lintu on poistunut, nollaa tavoite ja spawn-timer,
+                        // jotta seuraavalla framella init ehto (birdTargetCount === undefined)
+                        // laukeaa ja uusi parvi alkaa spawnata (v5.02, bugikorjaus).
+                        if (birds.length === 0) { birdTargetCount = undefined; birdSpawnTimer = undefined; }
+                    }
                     continue;
                 }
 
@@ -2930,6 +2990,9 @@ const Street = (() => {
                         state.bmKeyCollected = true;
                         lamps[i].kickCount = 0;
                         GameState.save(state);
+                        /* Salainen lamppu antaa kaikki avaimet → sama voitto
+                           kuin kolmannesta avaimesta (v5.03, testikäyttöön). */
+                        if (allKeysCollected()) grantVictory();
                     } else {
                     // 5 potkua putkeen → ylikuumenee 20 sekunniksi
                     lamps[i].lit = false;
@@ -2988,16 +3051,19 @@ const Street = (() => {
                 digKeyCollected = true;
                 state.digKeyCollected = true;
                 GameState.save(state);
+                if (allKeysCollected()) grantVictory();   // kolmas avain = voitto (v5.03)
             }
             if (e.data === 'BM_KEY_COLLECTED') {
                 bmKeyCollected = true;
                 state.bmKeyCollected = true;
                 GameState.save(state);
+                if (allKeysCollected()) grantVictory();   // kolmas avain = voitto (v5.03)
             }
             if (e.data === 'BOULDER_KEY_COLLECTED') {
                 boulderKeyCollected = true;
                 state.boulderKeyCollected = true;
                 GameState.save(state);
+                if (allKeysCollected()) grantVictory();   // kolmas avain = voitto (v5.03)
             }
             if (e.data === 'COIN_COLLECTED') {
                 coinCount++;
@@ -3276,6 +3342,51 @@ const Street = (() => {
         actionJustPressed = false;
     }
 
+    /* ═══ VOITTO (v5.03) ═════════════════════════════════════════
+       Kolmas avain = pelin maali (kuten AI CHAOS STREET v11.73): iso
+       voittoruutu + ikuiset 10 🍔. Ruutu on oma overlay-elementti
+       (#victory-overlay), koska avain nousee aina alapelistä – tavallinen
+       ilmoitus jäisi iframe-tason alle piiloon. Sulkeutuu napautuksella /
+       klikkauksella / millä tahansa näppäimellä. Ei arvontoja. */
+    function victoryOverlayEl() {
+        return document.getElementById('victory-overlay');
+    }
+
+    function hideVictoryOverlay() {
+        const el = victoryOverlayEl();
+        if (!el || el.classList.contains('hidden')) return false;
+        el.classList.add('hidden');
+        return true;
+    }
+
+    /* Peli läpi – kutsutaan kun kolmas avain on kerätty. Idempotentti:
+       myöhempi avainten nappaus ei näytä ruutua uudelleen. */
+    function grantVictory() {
+        if (victoryEver) return;
+        victoryEver = true;
+        hamburgerCount = VICTORY_BURGERS;
+        state.victory = true;
+        state.inventory.hamburgerCount = hamburgerCount;
+        hamburgerTimer = 2400;                // täysi 🍔 → kello alusta
+        GameState.save(state);
+        updateHUD();
+        const el = victoryOverlayEl();
+        if (!el) return;                       // ei elementtiä (vanha HTML) → pelkkä tila
+        el.classList.remove('hidden');
+        setTimeout(() => { playVictory(); }, 80);
+    }
+
+    /* Kutsutaan kerran init():stä – sitoo voittoruudun sulkemisen. */
+    function setupVictoryOverlay() {
+        const el = victoryOverlayEl();
+        if (!el) return;
+        el.addEventListener('pointerdown', (e) => {
+            if (e.cancelable) e.preventDefault();
+            hideVictoryOverlay();
+        }, { passive: false });
+        window.addEventListener('keydown', () => { hideVictoryOverlay(); });
+    }
+
     // durationMs: lukuaika näytöllä. Oletus 2500 ms (kaikki muut popupit),
     // vain aloitusohje käyttää pidempää aikaa (showSpawnHint).
     function showNotification(text, durationMs = 2500) {
@@ -3322,7 +3433,8 @@ const Street = (() => {
         const hudBar = document.getElementById('hud-bar');
         const allKeys = allKeysCollected();
         let status = '';
-        if (allKeys) status = ' 🗝️ Kaikki avaimet!';
+        if (victoryEver) status = ' 🏆 VOITTO!';
+        else if (allKeys) status = ' 🗝️ Kaikki avaimet!';
         else {
             const keys = (digKeyCollected?1:0) + (boulderKeyCollected?1:0) + (bmKeyCollected?1:0);
             status = ' 🔑 Avaimia: ' + keys + '/3';
